@@ -27,8 +27,8 @@ dependencies:
     specifier: ^3.1.2
     version: 3.1.2
   mux-embed:
-    specifier: ^5.2.0
-    version: 5.2.0
+    specifier: ^5.19.0
+    version: 5.19.0
 
 devDependencies:
   '@commitlint/cli':
@@ -5109,9 +5109,8 @@ packages:
   /ms@2.1.2:
     resolution: {integrity: sha512-sGkPx+VjMtmA6MX27oA4FBFELFCZZ4S4XqeGOXCv68tT+jb3vk/RyaKWP0PTKyWtmLSM0b+adUTEvbs1PEaH2w==}
 
-  /mux-embed@5.2.0:
-    resolution: {integrity: sha512-hF9WDXnUu+5cYA36DfrdEKEpcV26dZvGmx2MAqvCg0kJiH/HcjNCk6QRCGJW0Xoe0Jtp2vAF9RbY6eL0uvZTZA==}
-    requiresBuild: true
+  /mux-embed@5.19.0:
+    resolution: {integrity: sha512-y5B4gZJptpxAU6HGveTrFFV48l/hA43er6fLt009lXOYgmjxMYy4KSIj1j+ZvsZtWIMIsSkpwd6trBMD5LTojw==}
     dev: false
 
   /mz@2.7.0:
