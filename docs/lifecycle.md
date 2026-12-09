@@ -33,6 +33,83 @@ If the chosen `<source>` carries only a `data-src`, startup describes the media
 in state and stops without loading anything. Firing the init command yourself is
 what starts the download — this is the lazy-loading path.
 
+## The media element
+
+The `video` slot takes one of two elements:
+
+- A plain `<video slot="video">`. The video is part of the page markup.
+- A `<video-media slot="video">` with the same attributes and the same
+  `<source>` and `<track>` children. The page markup then only describes the
+  video. `<video-media>` creates the real `<video>` in its shadow root when it
+  enters the document, and removes it when it leaves.
+
+Use `<video-media>` on a page that something copies with `cloneNode`. Turbo
+does that for its page cache and for frame navigation. A copy of a plain
+`<video>` is a second working video that never enters the document, and Safari
+loads it and plays it with sound. A copy of `<video-media>` has no shadow root
+and no video, so it has nothing to load.
+
+`<video-media>` creates the video in `connectedCallback` only. Do not move that
+to the constructor or to `attributeChangedCallback`: WebKit upgrades a detached
+copy and runs both.
+
+Three things differ from a plain `<video>`:
+
+- **The inner video has no `<source>` children.** The player reads the URL from
+  the `<source>` in the page markup each time it loads. On the native engine it
+  sets `src` on the inner video. A page renews a URL the same way as before: it
+  writes the `<source>` and fires the `reload` command.
+- **Each return to the document creates a new video.** `<video-media>` fires
+  `video-media-change` with the new video, or with `null` when the video is
+  removed. The player starts up again on the first and drops the engine, the
+  DRM handlers, the Mux monitor and the recorded readiness on the second. A
+  move inside the document keeps the video. Removing `<video-media>` itself
+  reports nothing — the element is already out of the page by then, so the
+  event reaches no ancestor — and the container drops the same things from the
+  `slotchange` instead.
+- **Page code talks to `<video-media>`.** The element dispatches the media
+  events of the inner video on itself and proxies playback state
+  (`currentTime`, `duration`, `paused`, `volume`, `muted`, and others) and
+  `play()`, `pause()`, and `load()`. The inner video is available as `.video`.
+  Attributes set on `<video-media>` reach the inner video, except `id`,
+  `class`, `style`, `slot`, `hidden`, and `data-*`.
+
+## Autoplay
+
+A page asks for autoplay the usual way, with the attribute on the `<video>`.
+Startup reads it into `isAutoplay`, **replaces it with `data-autoplay`**, and
+starts playback itself as soon as the engine has a source — right after the
+native source is enabled, or right after hls.js attaches the media.
+
+Playback is started with `play()` rather than on a `canplay` event: under
+`preload="none"` nothing loads until something asks to play, so waiting for the
+event would wait forever. `data-autoplay` is what the player reads afterwards —
+the browser ignores it — because startup runs again on every `slotchange`, and
+a copy of the page restored into the document has to be able to ask again.
+
+The attribute cannot stay. `cloneNode` copies attributes but not playback
+state, so a copy of the page that carries `autoplay` starts the stream by
+itself, from the beginning, and WebKit plays such a copy even though it is in
+no document — with sound nothing on the page can reach. Turbo takes a copy on
+every visit and on every frame render, and asks no one first. Without the
+attribute the copy stays paused at `readyState` 0.
+
+The player keeps the rest of the browser's behaviour: the first pause gives up
+on autoplay, as the browser's own autoplaying flag does — including a pause
+command sent before playback has begun, which the element itself would report
+no event for — and a refusal, an unmuted autoplay the viewer never allowed, is
+left where the attribute would have left it. The request is armed once per
+video, so a later `setup()` never restarts what the viewer has stopped.
+
+Keep `preload` off `auto` for the same reason: a copy with `preload="auto"`
+loads the whole stream and stays in `NETWORK_LOADING` for as long as the
+snapshot lives. `metadata` fetches once and goes idle.
+
+With `<video-media>` the attribute stays on `<video-media>` in the markup: a
+copy of it has no video to play. Startup reads it from the inner video, which
+`<video-media>` creates anew on every return to the document, so each new video
+asks again.
+
 ## Readiness
 
 `canPlay` is the gate for `play`, `seek` and `setPlaybackRate`. It is set when
