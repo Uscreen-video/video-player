@@ -1,4 +1,10 @@
-import { html, fixture, expect, elementUpdated } from "@open-wc/testing";
+import {
+  html,
+  fixture,
+  expect,
+  elementUpdated,
+  waitUntil,
+} from "@open-wc/testing";
 import type { VideoContainer } from "./Video-container.component";
 import type { VideoPlayer } from "../video-player/Video-player.component";
 import { KeySystems } from "../../types";
@@ -261,6 +267,37 @@ describe("a source that fails to play", () => {
     await settle();
 
     expect(plays()).to.be.below(10);
+  });
+
+  it("plays again once the rebuilt source is ready", async () => {
+    const { player } = await mountFailingPlayer();
+    const hasPlaylist = () =>
+      !!container.hls?.levels.some(({ details }) => details);
+
+    player.command("init");
+    await waitUntil(hasPlaylist, "the first source did not load");
+    const failedHls = container.hls;
+
+    const retries: { rebuilt: boolean; ready: boolean }[] = [];
+    let plays = 0;
+    HTMLMediaElement.prototype.play = () => {
+      if (++plays === 1)
+        return Promise.reject(
+          new DOMException(
+            "The element has no supported sources.",
+            "NotSupportedError",
+          ),
+        );
+      retries.push({
+        rebuilt: container.hls !== failedHls,
+        ready: hasPlaylist(),
+      });
+      return Promise.resolve();
+    };
+    player.command("play");
+    await settle();
+
+    expect(retries).to.deep.equal([{ rebuilt: true, ready: true }]);
   });
 
   it("does not retry a play that a pause interrupted", async () => {
