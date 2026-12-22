@@ -258,6 +258,7 @@ describe("a source that fails to play", () => {
   };
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+  const settleCommands = () => new Promise((resolve) => setTimeout(resolve));
 
   it("stops retrying instead of looping", async () => {
     const { player, plays } = await mountFailingPlayer();
@@ -267,6 +268,22 @@ describe("a source that fails to play", () => {
     await settle();
 
     expect(plays()).to.be.below(10);
+  });
+
+  it("stops retrying after a press on the play button", async () => {
+    const { player, plays } = await mountFailingPlayer();
+
+    player.command("init");
+    player.command("togglePlay");
+    await settle();
+    const settled = plays();
+    for (let i = 0; i < 5; i++) {
+      container.videos[0].dispatchEvent(new Event("volumechange"));
+      await settleCommands();
+    }
+
+    expect(settled).to.be.below(10);
+    expect(plays()).to.equal(settled);
   });
 
   it("plays again once the rebuilt source is ready", async () => {
@@ -302,15 +319,13 @@ describe("a source that fails to play", () => {
 
   it("does not retry a play that a pause interrupted", async () => {
     let plays = 0;
-    HTMLMediaElement.prototype.play = () =>
-      ++plays > 50
-        ? new Promise(() => {})
-        : Promise.reject(
-            new DOMException(
-              "The play() request was interrupted by a call to pause().",
-              "AbortError",
-            ),
-          );
+    HTMLMediaElement.prototype.play = function () {
+      if (++plays > 50) return new Promise(() => {});
+      return Promise.resolve().then(() => {
+        this.dispatchEvent(new Event("pause"));
+        throw new DOMException("The operation was aborted.", "AbortError");
+      });
+    };
     const player: VideoPlayer = await fixture(html`
       <video-player>
         <video slot="video" preload="none" muted>
