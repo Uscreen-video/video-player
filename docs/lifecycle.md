@@ -40,7 +40,7 @@ the engine can actually act on those requests, not when it merely knows the
 stream exists — for hls.js that means a variant playlist has been parsed and
 segment URLs exist, and for the native engine it means metadata has loaded.
 
-The gate only ever closes on iOS: everywhere else `canPlay` starts out `true`,
+At startup the gate is closed only on iOS: everywhere else `canPlay` starts out `true`,
 because only iOS refuses to act on a `<video>` element that has not loaded yet.
 So the three commands are held on iOS and pass straight through elsewhere, and
 setting the flag late costs nothing on the platforms that do not need it.
@@ -103,6 +103,11 @@ message — unless a cast session is running, where the receiver holds its own
 license and a local key failure says nothing about what the viewer sees. Every
 error also leaves the player as a `playback-error` DOM event on
 `<video-player>`, so the page can record what the viewer saw.
+
+A `play()` that the browser rejects for lack of a supported source also clears
+`canPlay`, and rebuilds hls.js once. The held `play` runs again when the new
+instance has loaded a variant playlist. Another rebuild is allowed only after a
+video has loaded, so a source that never plays stops instead of looping.
 
 ## Persistence
 

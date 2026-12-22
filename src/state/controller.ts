@@ -57,6 +57,7 @@ class CachedCommand {
   }
 
   exec(params = this._params, meta = this._meta) {
+    this.isPending = false;
     this.callback(
       params,
       meta,

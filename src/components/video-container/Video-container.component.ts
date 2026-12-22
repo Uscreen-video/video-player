@@ -100,15 +100,26 @@ export class VideoContainer extends LitElement {
     this._storageProvider = createProvider(this.storageKey);
   }
 
+  private sourceRebuilt = false;
+
   @listen(Types.Command.play, { canPlay: true, castActivated: false })
   async play() {
     try {
       await this.videos[0].play();
     } catch (e) {
-      if (e.toString().includes("source")) {
+      const sourceFailed = e.toString().includes("source");
+      dispatch(this, Types.Action.update, {
+        isPlaying: false,
+        played: false,
+        // An open gate retries play before hls.js can attach and hangs the tab (COM-6905)
+        ...(sourceFailed && { canPlay: false }),
+      });
+      if (sourceFailed && !this.sourceRebuilt) {
+        this.sourceRebuilt = true;
         this.command(Types.Command.initCustomHLS);
       }
-      dispatch(this, Types.Action.update, { isPlaying: false, played: false });
+      // Retrying a play that a pause interrupted makes two players pause each other forever (COM-6905)
+      if (e.name === "AbortError" && e.message.includes("pause()")) return;
       throw e;
     }
   }
@@ -550,6 +561,7 @@ export class VideoContainer extends LitElement {
         });
         break;
       case "loadeddata":
+        this.sourceRebuilt = false;
         dispatch(this, Types.Action.updateDuration, {
           initialized: true,
           duration: getVideoDuration(video),

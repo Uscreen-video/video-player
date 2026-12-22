@@ -88,13 +88,14 @@ All live in the code today; none are fixed.
 - **Outside Safari the player always uses hls.js**, whatever the source type —
   `INIT_NATIVE_HLS_RE` in `Video-container.component.ts` gates the native path
   on the user agent, not on `canPlayType()`.
-- **`canPlay` gates `play`, `seek` and `setPlaybackRate`, but only on iOS.**
+- **`canPlay` gates `play`, `seek` and `setPlaybackRate`, but starts closed only on iOS.**
   `initialState` sets `canPlay: !device.isIos`, so everywhere else it is already
   `true` before a source is inspected and those three commands are never held —
   the `Action.canPlay` dispatched from `LEVEL_LOADED` (hls.js) or
   `loadedmetadata` (native) is re-asserting a value that was true all along.
-  Only iOS actually exercises the gate, and `<video-errors-manager>` reopens it
-  by clearing `canPlay` on a network error. Still do not move the dispatch
+  Only iOS starts with the gate closed. Elsewhere it closes on failure:
+  `<video-errors-manager>` clears `canPlay` on a network error, and `play()`
+  clears it when the source fails. Still do not move the dispatch
   earlier: on the hls.js path it is `LEVEL_LOADED`, not `MANIFEST_PARSED`,
   because earlier means releasing iOS's pending commands before there are
   segments to act on.
