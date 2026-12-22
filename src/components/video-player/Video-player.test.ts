@@ -82,11 +82,11 @@ describe("video-player video re-creation after adoption", () => {
       configurable: true,
     });
 
-  const appendFromTemplate = () => {
+  const appendFromTemplate = (preload = 'preload="none"') => {
     const template = document.createElement("template");
     template.innerHTML = `
       <video-player>
-        <video slot="video" preload="none" muted data-target="video">
+        <video slot="video" ${preload} muted data-target="video">
           <source data-src="/mocks/master.m3u8" type="application/x-mpegURL" />
         </video>
       </video-player>
@@ -121,6 +121,36 @@ describe("video-player video re-creation after adoption", () => {
     expect(video.dataset.target).to.equal("video");
     expect(video.querySelector("source")?.dataset.src).to.equal(
       "/mocks/master.m3u8",
+    );
+  });
+
+  it("sets the default preload before it copies the video", () => {
+    stubUserAgent(SAFARI_UA);
+    const importNode = document.importNode;
+    const preloadAtCopy: (string | null)[] = [];
+    document.importNode = function <T extends Node>(node: T, deep?: boolean) {
+      preloadAtCopy.push((node as unknown as Element).getAttribute("preload"));
+      return importNode.call(document, node, deep) as T;
+    };
+
+    try {
+      const { el } = appendFromTemplate("");
+
+      expect(preloadAtCopy).to.deep.equal(["metadata"]);
+      expect(el.querySelector("video")!.getAttribute("preload")).to.equal(
+        "metadata",
+      );
+    } finally {
+      document.importNode = importNode;
+    }
+  });
+
+  it("copies the preload that the page rendered", () => {
+    stubUserAgent(SAFARI_UA);
+    const { el } = appendFromTemplate();
+
+    expect(el.querySelector("video")!.getAttribute("preload")).to.equal(
+      "none",
     );
   });
 

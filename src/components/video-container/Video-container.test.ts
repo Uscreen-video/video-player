@@ -343,3 +343,44 @@ describe("autoplay", () => {
     expect(plays()).to.equal(0);
   });
 });
+
+describe("default preload", () => {
+  const mountVideo = async (preload?: string) => {
+    const player: VideoPlayer = await fixture(html`
+      <video-player>
+        <video slot="video" muted>
+          <source data-src="/mocks/master.m3u8" type="application/x-mpegURL" />
+        </video>
+      </video-player>
+    `);
+    const video = player.querySelector("video");
+    if (preload) video.setAttribute("preload", preload);
+    await elementUpdated(player);
+    const container: VideoContainer =
+      player.shadowRoot.querySelector("video-container");
+    container.setup();
+    return video;
+  };
+
+  it("sets metadata on a video without the attribute", async () => {
+    const video = await mountVideo();
+
+    expect(video.getAttribute("preload")).to.equal("metadata");
+  });
+
+  for (const preload of ["none", "auto"]) {
+    it(`keeps ${preload} that the page rendered`, async () => {
+      const video = await mountVideo(preload);
+
+      expect(video.getAttribute("preload")).to.equal(preload);
+    });
+  }
+
+  it("reaches a copy of the video", async () => {
+    const video = await mountVideo();
+
+    const copy = video.cloneNode(true) as HTMLVideoElement;
+
+    expect(copy.getAttribute("preload")).to.equal("metadata");
+  });
+});
