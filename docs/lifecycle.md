@@ -71,6 +71,13 @@ attributes. A copy of the page, such as the one Turbo keeps for the Back
 button, starts its own load, and the attribute keeps that load to the
 manifest.
 
+On the native engine the player replaces the `<video>` with a copy when the
+player first connects. The player sets the attribute before it makes the copy,
+so the first load of the copy already obeys `metadata`. The `<video>` that the
+HTML parser created can start a load with the browser default before the player
+script runs. To keep that first load to the manifest too, render
+`preload="metadata"` in the page markup.
+
 To override the default, render your own `preload` on the `<video>`. Startup
 leaves an existing value as it is. Two values need care:
 
