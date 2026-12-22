@@ -125,6 +125,11 @@ export class VideoContainer extends LitElement {
   /** Videos whose autoplay request has already been armed */
   private autoplaySeen = new WeakSet<HTMLVideoElement>();
 
+  private defaultPreload(video: HTMLVideoElement) {
+    if (video.hasAttribute("preload")) return;
+    video.setAttribute("preload", "metadata");
+  }
+
   /**
    * The `autoplay` attribute cannot stay in the markup: `cloneNode` copies
    * attributes but not playback state, so a copy of the page starts the stream
@@ -724,6 +729,8 @@ export class VideoContainer extends LitElement {
   }
 
   setup() {
+    this.defaultPreload(this.videos[0]);
+
     // active quality level will be initialized in HLS callback
     const { activeQualityLevel, ...savedSettings } =
       this._storageProvider.get();

@@ -60,9 +60,27 @@ no event for — and a refusal, an unmuted autoplay the viewer never allowed, is
 left where the attribute would have left it. The request is armed once per
 video, so a later `setup()` never restarts what the viewer has stopped.
 
-Keep `preload` off `auto` for the same reason: a copy with `preload="auto"`
-loads the whole stream and stays in `NETWORK_LOADING` for as long as the
-snapshot lives. `metadata` fetches once and goes idle.
+## Preload
+
+A `<video>` without a `preload` attribute gets `preload="metadata"` at startup.
+A paused video on the native engine then loads the manifest and stops. Without
+the attribute Safari loads segments of a video that nobody plays.
+
+Startup sets the attribute, not only the property, because `cloneNode` copies
+attributes. A copy of the page, such as the one Turbo keeps for the Back
+button, starts its own load, and the attribute keeps that load to the
+manifest.
+
+To override the default, render your own `preload` on the `<video>`. Startup
+leaves an existing value as it is. Two values need care:
+
+- `auto`: a copy of the page loads the whole stream and stays in
+  `NETWORK_LOADING` for as long as the snapshot lives.
+- `none`: nothing loads until something asks to play, so `loadedmetadata`
+  never fires for a paused video. A page that waits for that event before it
+  sends `play` never starts the video.
+
+hls.js does not read `preload`. It loads the manifest at once on every value.
 
 ## Readiness
 
