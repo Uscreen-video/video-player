@@ -30,6 +30,7 @@ import { sourcesController, SourcesController } from "./sources";
 import { audiosController } from "./audios";
 import type { AudiosController } from "./audios/types";
 import { INIT_NATIVE_HLS_RE } from "../../helpers/device";
+import { defaultPreload } from "../../helpers/preload";
 
 // In Safari on live streams video.duration = Infinity
 const getVideoDuration = (video: HTMLVideoElement): number => {
@@ -724,6 +725,8 @@ export class VideoContainer extends LitElement {
   }
 
   setup() {
+    defaultPreload(this.videos[0]);
+
     // active quality level will be initialized in HLS callback
     const { activeQualityLevel, ...savedSettings } =
       this._storageProvider.get();

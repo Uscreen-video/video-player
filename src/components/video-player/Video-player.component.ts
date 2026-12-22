@@ -12,6 +12,7 @@ import { IdleController } from "./controllers/Idle";
 import { KeyboardController } from "./controllers/Keyboard";
 import { emit } from "../../helpers/event";
 import { INIT_NATIVE_HLS_RE } from "../../helpers/device";
+import { defaultPreload } from "../../helpers/preload";
 import { Action, MuxParams, DRMOptions } from "../../types";
 import { watch } from "../../decorators/watch";
 import styles from "./Video-player.styles.css?inline";
@@ -182,7 +183,8 @@ export class VideoPlayer extends LitElement {
     if (!INIT_NATIVE_HLS_RE.test(navigator.userAgent)) return;
 
     // Safari 27 never resumes decoding a <video> created by another document after the page is hidden (CAT-2407).
-    this.querySelectorAll(":scope > video").forEach((video) => {
+    this.querySelectorAll<HTMLVideoElement>(":scope > video").forEach((video) => {
+      defaultPreload(video);
       video.replaceWith(document.importNode(video, true));
     });
   }
