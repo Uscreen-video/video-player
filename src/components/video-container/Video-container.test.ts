@@ -1,4 +1,10 @@
-import { html, fixture, expect, elementUpdated } from "@open-wc/testing";
+import {
+  html,
+  fixture,
+  expect,
+  elementUpdated,
+  waitUntil,
+} from "@open-wc/testing";
 import type { VideoContainer } from "./Video-container.component";
 import type { VideoPlayer } from "../video-player/Video-player.component";
 import { KeySystems } from "../../types";
@@ -140,7 +146,10 @@ describe("blocked storage", () => {
     await container.initHls();
     await new Promise<void>((resolve, reject) => {
       container.hls.on("hlsManifestParsed" as any, () => resolve());
-      setTimeout(() => reject(new Error("the manifest was never parsed")), 2000);
+      setTimeout(
+        () => reject(new Error("the manifest was never parsed")),
+        2000,
+      );
     });
   });
 });
@@ -212,5 +221,155 @@ describe("FairPlay initialisation", () => {
     await Promise.all([container.initNative(), container.initNative()]);
 
     expect(listeners.size).to.equal(1);
+  });
+});
+
+describe("a source that fails to play", () => {
+  const originalPlay = HTMLMediaElement.prototype.play;
+  let container: VideoContainer;
+
+  afterEach(() => {
+    HTMLMediaElement.prototype.play = originalPlay;
+    container?.hls?.destroy();
+  });
+
+  const mountFailingPlayer = async () => {
+    let plays = 0;
+    // The breaker keeps a regression from hanging the test browser
+    HTMLMediaElement.prototype.play = () =>
+      ++plays > 50
+        ? new Promise(() => {})
+        : Promise.reject(
+            new DOMException(
+              "The element has no supported sources.",
+              "NotSupportedError",
+            ),
+          );
+    const player: VideoPlayer = await fixture(html`
+      <video-player>
+        <video slot="video" preload="none" muted>
+          <source data-src="/mocks/master.m3u8" type="application/x-mpegURL" />
+        </video>
+      </video-player>
+    `);
+    await elementUpdated(player);
+    container = player.shadowRoot.querySelector("video-container");
+    return { player, plays: () => plays };
+  };
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+  const settleCommands = () => new Promise((resolve) => setTimeout(resolve));
+
+  it("stops retrying instead of looping", async () => {
+    const { player, plays } = await mountFailingPlayer();
+
+    player.command("init");
+    player.command("play");
+    await settle();
+
+    expect(plays()).to.be.below(10);
+  });
+
+  it("stops retrying after a press on the play button", async () => {
+    const { player, plays } = await mountFailingPlayer();
+
+    player.command("init");
+    player.command("togglePlay");
+    await settle();
+    const settled = plays();
+    for (let i = 0; i < 5; i++) {
+      container.videos[0].dispatchEvent(new Event("volumechange"));
+      await settleCommands();
+    }
+
+    expect(settled).to.be.below(10);
+    expect(plays()).to.equal(settled);
+  });
+
+  it("plays again once the rebuilt source is ready", async () => {
+    const { player } = await mountFailingPlayer();
+    const hasPlaylist = () =>
+      !!container.hls?.levels.some(({ details }) => details);
+
+    player.command("init");
+    await waitUntil(hasPlaylist, "the first source did not load");
+    const failedHls = container.hls;
+
+    const retries: { rebuilt: boolean; ready: boolean }[] = [];
+    let plays = 0;
+    HTMLMediaElement.prototype.play = () => {
+      if (++plays === 1)
+        return Promise.reject(
+          new DOMException(
+            "The element has no supported sources.",
+            "NotSupportedError",
+          ),
+        );
+      retries.push({
+        rebuilt: container.hls !== failedHls,
+        ready: hasPlaylist(),
+      });
+      return Promise.resolve();
+    };
+    player.command("play");
+    await settle();
+
+    expect(retries).to.deep.equal([{ rebuilt: true, ready: true }]);
+  });
+
+  it("does not retry a play that a pause interrupted", async () => {
+    let plays = 0;
+    HTMLMediaElement.prototype.play = function () {
+      if (++plays > 50) return new Promise(() => {});
+      return Promise.resolve().then(() => {
+        this.dispatchEvent(new Event("pause"));
+        throw new DOMException("The operation was aborted.", "AbortError");
+      });
+    };
+    const player: VideoPlayer = await fixture(html`
+      <video-player>
+        <video slot="video" preload="none" muted>
+          <source data-src="/mocks/master.m3u8" type="application/x-mpegURL" />
+        </video>
+      </video-player>
+    `);
+    await elementUpdated(player);
+    container = player.shadowRoot.querySelector("video-container");
+
+    player.command("play");
+    await settle();
+    container.videos[0].dispatchEvent(new Event("pause"));
+    await settle();
+
+    expect(plays).to.equal(1);
+  });
+
+  it("sends one play request while the first is waiting", async () => {
+    let plays = 0;
+    HTMLMediaElement.prototype.play = () => {
+      plays++;
+      return plays === 1
+        ? Promise.reject(new DOMException("new load request", "AbortError"))
+        : new Promise(() => {});
+    };
+    const player: VideoPlayer = await fixture(html`
+      <video-player>
+        <video slot="video" preload="none" muted>
+          <source data-src="/mocks/master.m3u8" type="application/x-mpegURL" />
+        </video>
+      </video-player>
+    `);
+    await elementUpdated(player);
+    container = player.shadowRoot.querySelector("video-container");
+
+    player.command("play");
+    await settle();
+    for (let i = 0; i < 5; i++) {
+      container.videos[0].dispatchEvent(new Event("progress"));
+      await Promise.resolve();
+    }
+    await settle();
+
+    expect(plays).to.equal(2);
   });
 });

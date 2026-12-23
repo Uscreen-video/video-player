@@ -100,16 +100,34 @@ export class VideoContainer extends LitElement {
     this._storageProvider = createProvider(this.storageKey);
   }
 
+  private sourceRebuilt = false;
+
   @listen(Types.Command.play, { canPlay: true, castActivated: false })
   async play() {
+    const [video] = this.videos;
+    let pauseInterrupted = false;
+    const onPause = () => (pauseInterrupted = true);
+    video.addEventListener("pause", onPause, { once: true });
+
     try {
-      await this.videos[0].play();
+      await video.play();
     } catch (e) {
-      if (e.toString().includes("source")) {
+      const sourceFailed = e.toString().includes("source");
+      dispatch(this, Types.Action.update, {
+        isPlaying: false,
+        played: false,
+        // An open gate retries play before hls.js can attach and hangs the tab (COM-6905)
+        ...(sourceFailed && { canPlay: false }),
+      });
+      if (sourceFailed && !this.sourceRebuilt) {
+        this.sourceRebuilt = true;
         this.command(Types.Command.initCustomHLS);
       }
-      dispatch(this, Types.Action.update, { isPlaying: false, played: false });
+      // Retrying a play that a pause interrupted makes two players pause each other forever (COM-6905)
+      if (e.name === "AbortError" && pauseInterrupted) return;
       throw e;
+    } finally {
+      video.removeEventListener("pause", onPause);
     }
   }
 
@@ -120,7 +138,13 @@ export class VideoContainer extends LitElement {
 
   @listen(Types.Command.togglePlay, { castActivated: false })
   togglePlay() {
-    return this.videos[0].paused ? this.play() : this.pause();
+    if (!this.videos[0].paused) return this.pause();
+
+    return this.play().catch((e) => {
+      if (this.canPlay) throw e;
+      // Held as togglePlay it skips the canPlay gate and retries without end (COM-6905)
+      this.command(Types.Command.play);
+    });
   }
 
   @listen(Types.Command.seek, { canPlay: true })
@@ -550,6 +574,7 @@ export class VideoContainer extends LitElement {
         });
         break;
       case "loadeddata":
+        this.sourceRebuilt = false;
         dispatch(this, Types.Action.updateDuration, {
           initialized: true,
           duration: getVideoDuration(video),

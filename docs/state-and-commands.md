@@ -79,7 +79,9 @@ current state:
   later state change until it matches.
 
 Dependencies use strict equality, so `{ canPlay: true }` means exactly `true`.
-A handler may return a Promise; a rejection puts the command back on hold.
+A handler may return a Promise; a rejection puts the command back on hold. The
+command is not run again while that Promise is pending. A `play` that a pause
+interrupted is the exception: it is dropped, because the pause came later.
 
 This gating is doing real work:
 
